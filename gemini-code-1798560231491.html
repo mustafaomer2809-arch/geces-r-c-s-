@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Gece Sürücüsü 3D - Eskişehir Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #060a13;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #game-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: rgba(9, 15, 29, 0.8);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    }
+
+    .drive-btn {
+      background: rgba(15, 23, 42, 0.88);
+      border: 2px solid rgba(148, 163, 184, 0.36);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+      touch-action: none;
+      pointer-events: auto;
+    }
+
+    .drive-btn.active,
+    .drive-btn:active {
+      transform: scale(0.94);
+      background: rgba(56, 189, 248, 0.34);
+      border-color: #38bdf8;
+    }
+
+    .gas-btn.active,
+    .gas-btn:active {
+      background: rgba(34, 197, 94, 0.4);
+      border-color: #4ade80;
+    }
+
+    .brake-btn.active,
+    .brake-btn:active {
+      background: rgba(248, 113, 113, 0.4);
+      border-color: #f87171;
+    }
+
+    .mode-pill.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border-color: #7dd3fc;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45);
+    }
+
+    .screen-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+    }
+
+    #screen-play {
+      z-index: 30;
+      pointer-events: none;
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+
+    .hidden-screen {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <div id="toast-banner" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden-screen px-4 py-2 rounded-full text-xs sm:text-sm font-bold tracking-wide bg-slate-900/95 text-white border border-sky-400/50 shadow-xl text-center max-w-[92vw]">
+    Bilgi mesajı
+  </div>
+
+  <!-- MAIN MENU SCREEN -->
+  <section id="screen-menu" class="screen-layer flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-b from-slate-950/85 via-slate-950/55 to-slate-950/90 overflow-y-auto">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 text-xs sm:text-sm font-bold">
+        <span class="text-amber-300" id="menu-cash">BÜTÇE: 150₺</span>
+        <span class="text-slate-500">•</span>
+        <span class="text-sky-300" id="menu-selected-car">ARAÇ: Şehir Sedan</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 text-xs font-bold text-sky-300" id="menu-map-badge">ESKİŞEHİR HARİTASI YÜKLENİYOR...</div>
+        <div class="glass-panel rounded-2xl px-3.5 py-2 text-xs font-bold text-emerald-300" id="menu-online-badge">ONLINE: BAĞLANIYOR...</div>
+        <div class="glass-panel rounded-2xl px-3.5 py-2 text-xs font-semibold text-slate-300" id="menu-time-badge">ZAMAN: 22:30 • Gece</div>
+      </div>
+    </div>
+
+    <div class="my-auto max-w-2xl w-full mx-auto text-center space-y-6 py-4">
+      <div class="space-y-2">
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-widest bg-sky-500/20 text-sky-300 border border-sky-400/30">
+          Eskişehir Gerçek Yol Ağı • Porsuk Çayı • Online
+        </span>
+        <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white drop-shadow">
+          GECE SÜRÜCÜSÜ <span class="text-sky-400">ESKİŞEHİR</span>
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto leading-relaxed">
+          Köprübaşı, Adalar, İsmet İnönü Cad., Atatürk Bulvarı ve Çevre Yolu üzerinde gerçek 3D araç modelleri ve canlı sürücü isimleriyle oyna.
+        </p>
+      </div>
+
+      <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4 text-left">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="input-driver-name" class="text-xs font-extrabold uppercase tracking-wider text-sky-300">Sürücü Adı (Araç Üstünde Görünür)</label>
+          <input id="input-driver-name" type="text" maxlength="18" value="Eskişehirli" class="bg-slate-900/90 border border-slate-700 focus:border-sky-400 rounded-xl px-3 py-1.5 text-xs font-bold text-white outline-none w-48" />
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">Sürüş Modu Seç</span>
+          <span class="text-xs text-slate-400" id="menu-mode-desc">Eskişehir caddelerinde özgürce dolaş ve puan topla.</span>
+        </div>
+        <div id="mode-buttons" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <button type="button" data-mode="free" class="mode-pill active rounded-xl px-2.5 py-2.5 text-xs font-bold border border-slate-700 bg-slate-900/80 text-slate-200 cursor-pointer">Serbest Sürüş</button>
+          <button type="button" data-mode="park" class="mode-pill rounded-xl px-2.5 py-2.5 text-xs font-bold border border-slate-700 bg-slate-900/80 text-slate-200 cursor-pointer">Park Etme</button>
+          <button type="button" data-mode="time" class="mode-pill rounded-xl px-2.5 py-2.5 text-xs font-bold border border-slate-700 bg-slate-900/80 text-slate-200 cursor-pointer">Zaman Yarışı</button>
+          <button type="button" data-mode="highway" class="mode-pill rounded-xl px-2.5 py-2.5 text-xs font-bold border border-slate-700 bg-slate-900/80 text-slate-200 cursor-pointer">Çevre Yolu</button>
+          <button type="button" data-mode="city" class="mode-pill col-span-2 sm:col-span-1 rounded-xl px-2.5 py-2.5 text-xs font-bold border border-slate-700 bg-slate-900/80 text-slate-200 cursor-pointer">Şehir Görevleri</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl mx-auto">
+        <button id="btn-play" type="button" class="rounded-2xl py-4 px-6 text-base font-black tracking-wide bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white shadow-lg shadow-sky-600/35 border border-sky-300/40 cursor-pointer active:scale-[0.98] transition">OYNA</button>
+        <button id="btn-garage" type="button" class="rounded-2xl py-4 px-6 text-base font-extrabold tracking-wide glass-panel hover:bg-slate-800/90 text-amber-300 cursor-pointer active:scale-[0.98] transition">GARAJ</button>
+        <button id="btn-settings" type="button" class="rounded-2xl py-4 px-6 text-base font-extrabold tracking-wide glass-panel hover:bg-slate-800/90 text-sky-300 cursor-pointer active:scale-[0.98] transition">AYARLAR</button>
+      </div>
+    </div>
+
+    <div class="text-center text-[11px] text-slate-400">
+      Tablet: Çoklu dokunmatik alt butonlar • Klavye: W/A/S/D veya Yön Tuşları • Far: L
+    </div>
+  </section>
+
+  <!-- GARAGE SCREEN -->
+  <section id="screen-garage" class="screen-layer hidden-screen flex flex-col justify-between p-4 sm:p-8 bg-slate-950/90 overflow-y-auto">
+    <div class="max-w-4xl w-full mx-auto space-y-5 my-auto">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">GARAJ &amp; ARAÇ MAĞAZASI</h2>
+          <p class="text-xs sm:text-sm text-slate-400">Yeni 3D araç modelleri satın al, renk seç ve aktif aracını belirle.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <div class="glass-panel rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold text-amber-300" id="garage-cash">BÜTÇE: 150₺</div>
+          <button id="btn-garage-back" type="button" class="rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-extrabold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 cursor-pointer">MENÜ</button>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30" id="garage-active-badge">ŞEHİR SEDAN • AKTİF</span>
+            <span class="text-xs font-bold text-emerald-300" id="garage-stats-badge">İvme: 24 • Tutuş: Dengeli</span>
+          </div>
+          <p class="text-xs text-slate-300" id="garage-car-desc">Dengeli hız ve kararlı yol tutuşu sunan başlangıç aracı.</p>
+        </div>
+        <div class="flex items-center gap-2" id="garage-color-swatches">
+          <span class="text-xs font-bold text-slate-400 mr-1">Renk:</span>
+          <button type="button" data-color="#38bdf8" class="w-7 h-7 rounded-full bg-[#38bdf8] border-2 border-white cursor-pointer"></button>
+          <button type="button" data-color="#f97316" class="w-7 h-7 rounded-full bg-[#f97316] border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-color="#ef4444" class="w-7 h-7 rounded-full bg-[#ef4444] border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-color="#22c55e" class="w-7 h-7 rounded-full bg-[#22c55e] border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-color="#eab308" class="w-7 h-7 rounded-full bg-[#eab308] border-2 border-transparent cursor-pointer"></button>
+          <button type="button" data-color="#e2e8f0" class="w-7 h-7 rounded-full bg-[#e2e8f0] border-2 border-transparent cursor-pointer"></button>
+        </div>
+      </div>
+
+      <div id="garage-cars-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+
+      <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-300">
+          Garajda aracını <span class="text-emerald-400 font-bold">25₺</span> karşılığında tamir edip depoyu <span class="text-sky-400 font-bold">%100</span> doldurabilirsin.
+        </div>
+        <button id="btn-garage-service" type="button" class="rounded-xl px-4 py-2.5 text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">TAMİR &amp; YAKIT (25₺)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS SCREEN -->
+  <section id="screen-settings" class="screen-layer hidden-screen flex flex-col justify-between p-4 sm:p-8 bg-slate-950/90 overflow-y-auto">
+    <div class="max-w-2xl w-full mx-auto space-y-5 my-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">AYARLAR</h2>
+          <p class="text-xs sm:text-sm text-slate-400">Grafik kalitesi, zaman döngüsü ve kontrol hassasiyetini ayarla.</p>
+        </div>
+        <button id="btn-settings-back" type="button" class="rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-extrabold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 cursor-pointer">MENÜ</button>
+      </div>
+
+      <div class="glass-panel rounded-3xl p-5 space-y-5">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-200">Günün Saati / Döngü</span>
+            <span class="text-sky-300" id="settings-time-label">22:30 • Gece</span>
+          </div>
+          <input id="input-time-hour" type="range" min="0" max="24" step="0.5" value="22.5" class="w-full accent-sky-400 cursor-pointer" />
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" data-preset-hour="6" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-700 cursor-pointer">Gün Doğumu (06:00)</button>
+            <button type="button" data-preset-hour="12" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700 cursor-pointer">Gündüz (12:00)</button>
+            <button type="button" data-preset-hour="18.5" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700 cursor-pointer">Gün Batımı (18:30)</button>
+            <button type="button" data-preset-hour="22.5" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 cursor-pointer">Gece (22:30)</button>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-300 pt-1 cursor-pointer">
+            <input id="input-auto-cycle" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded" />
+            Otomatik gün doğumu / gündüz / gün batımı / gece döngüsü açık
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="btn-toggle-quality" type="button" class="rounded-2xl py-3 px-4 text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600 cursor-pointer text-left flex items-center justify-between">
+            <span>Grafik Kalitesi</span>
+            <span id="settings-quality-label" class="text-white">YÜKSEK</span>
+          </button>
+          <button id="btn-toggle-sound" type="button" class="rounded-2xl py-3 px-4 text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-600 cursor-pointer text-left flex items-center justify-between">
+            <span>Ses Efektleri</span>
+            <span id="settings-sound-label" class="text-white">AÇIK</span>
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-200">Direksiyon Hassasiyeti</span>
+            <span class="text-sky-300" id="settings-steer-val">1.00x</span>
+          </div>
+          <input id="input-steer-sens" type="range" min="0.5" max="1.6" step="0.05" value="1.0" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-200">Kamera Mesafesi</span>
+            <span class="text-sky-300" id="settings-cam-val">Standart</span>
+          </div>
+          <input id="input-cam-dist" type="range" min="7" max="20" step="0.5" value="11.5" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACTIVE GAMEPLAY HUD & TABLET TOUCH CONTROLS -->
+  <section id="screen-play" class="screen-layer hidden-screen flex flex-col justify-between p-2.5 sm:p-4">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div class="glass-panel rounded-2xl px-3.5 py-2.5 space-y-1.5 min-w-[175px] sm:min-w-[235px] pointer-events-auto">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span class="text-sky-400" id="hud-speed">0 KM/S</span>
+          <span class="text-amber-300">PUAN: <span id="hud-score">0</span> • <span id="hud-cash">150₺</span></span>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-emerald-300">YAKIT</span>
+            <span id="hud-fuel-text">100%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-fuel-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-rose-300">HASAR</span>
+            <span id="hud-damage-text">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-damage-bar" class="h-full bg-rose-500 transition-all duration-150" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-3.5 py-2 text-center space-y-0.5 max-w-[390px] pointer-events-auto">
+        <div class="flex items-center justify-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+          <span id="hud-mode-label">SERBEST SÜRÜŞ</span>
+          <span>•</span>
+          <span id="hud-zone-label">ESKİŞEHİR MERKEZ</span>
+        </div>
+        <div id="hud-mission-text" class="text-xs font-semibold text-slate-100 leading-snug">
+          Köprübaşı, Adalar ve Eskişehir caddelerinde sürüş yap.
+        </div>
+        <div class="flex items-center justify-center gap-3 text-[11px] text-slate-300 font-semibold">
+          <span id="hud-clock">22:30 • Gece</span>
+          <span>•</span>
+          <span id="hud-online-count" class="text-emerald-300">1 Online</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-reset-center" type="button" class="glass-panel hover:bg-slate-800 rounded-2xl px-3 py-2.5 text-xs font-extrabold text-sky-300 border border-sky-400/30 cursor-pointer">MERKEZ</button>
+        <button id="btn-headlights" type="button" class="glass-panel hover:bg-slate-800 rounded-2xl px-3 py-2.5 text-xs font-extrabold text-amber-300 border border-amber-400/30 cursor-pointer">FAR: AÇIK</button>
+        <button id="btn-hud-menu" type="button" class="glass-panel hover:bg-slate-800 rounded-2xl px-3.5 py-2.5 text-xs font-extrabold text-white border border-slate-500/40 cursor-pointer">MENÜ</button>
+      </div>
+    </div>
+
+    <div class="flex items-end justify-between gap-4 pb-1 sm:pb-2">
+      <div class="flex items-center gap-3 sm:gap-4 pointer-events-auto">
+        <button id="btn-left" type="button" class="drive-btn w-24 h-24 md:w-28 md:h-28 rounded-3xl flex flex-col items-center justify-center text-white font-black text-base cursor-pointer">
+          <span class="text-3xl leading-none">◀</span>
+          <span class="mt-1 tracking-wider text-xs">SOL</span>
+        </button>
+        <button id="btn-right" type="button" class="drive-btn w-24 h-24 md:w-28 md:h-28 rounded-3xl flex flex-col items-center justify-center text-white font-black text-base cursor-pointer">
+          <span class="text-3xl leading-none">▶</span>
+          <span class="mt-1 tracking-wider text-xs">SAĞ</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-4 pointer-events-auto">
+        <button id="btn-brake" type="button" class="drive-btn brake-btn w-24 h-24 md:w-28 md:h-28 rounded-3xl flex flex-col items-center justify-center text-rose-200 font-black text-base cursor-pointer">
+          <span class="text-3xl leading-none">▼</span>
+          <span class="mt-1 tracking-wider text-xs">FREN</span>
+        </button>
+        <button id="btn-gas" type="button" class="drive-btn gas-btn w-24 h-28 md:w-28 md:h-32 rounded-3xl flex flex-col items-center justify-center text-emerald-200 font-black text-base cursor-pointer">
+          <span class="text-4xl leading-none">▲</span>
+          <span class="mt-1 tracking-wider text-xs">GAZ</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // ESKİŞEHİR REAL COORDINATES (Köprübaşı / Adalar / İsmet İnönü Cad. Center)
+      // =========================================================================
+      var ESKISEHIR_CENTER = { lat: 39.7767, lon: 30.5206 };
+      var METERS_PER_DEG_LAT = 111320;
+      var METERS_PER_DEG_LON = Math.cos(ESKISEHIR_CENTER.lat * Math.PI / 180) * 111320;
+
+      function latLonToXZ(lat, lon) {
+        return {
+          x: (lon - ESKISEHIR_CENTER.lon) * METERS_PER_DEG_LON,
+          z: -(lat - ESKISEHIR_CENTER.lat) * METERS_PER_DEG_LAT
+        };
+      }
+
+      var CAR_CATALOG = {
+        sedan: { id: 'sedan', name: 'Şehir Sedan', price: 0, accel: 24.0, grip: 16.5, desc: 'Dengeli hız ve kararlı yol tutuşu sunan sedan.' },
+        coupe: { id: 'coupe', name: 'Gece Coupe', price: 120, accel: 28.0, grip: 17.5, desc: 'Eskişehir caddelerinde kıvrak tepki veren sportif coupe.' },
+        suv: { id: 'suv', name: 'Şehir SUV', price: 200, accel: 25.5, grip: 20.0, desc: 'Yüksek gövdeli, güçlü yol tutuşuna sahip SUV.' },
+        sport: { id: 'sport', name: 'Turbo GT', price: 320, accel: 34.0, grip: 18.5, desc: 'Çevre yolunda yüksek performans sunan spor araç.' }
+      };
+
+      var MODE_INFO = {
+        free: { label: 'SERBEST SÜRÜŞ', desc: 'Eskişehir caddelerinde özgürce dolaş ve puan topla.', hint: 'Köprübaşı, Adalar ve Eskişehir caddelerinde sürüş yap.' },
+        park: { label: 'PARK ETME', desc: 'İşaretli otopark alanına yanaş ve yavaşça park et.', hint: 'Haritadaki park noktasına gidip yavaşça dur.' },
+        time: { label: 'ZAMAN YARIŞI', desc: 'Süre bitmeden Eskişehir duraklarından geç.', hint: 'Sıradaki kontrol noktasına ulaş ve süreyi yenile.' },
+        highway: { label: 'ÇEVRE YOLU', desc: 'Çevre yolunda yüksek hızla kesintisiz mesafe kat et.', hint: 'Çevre yolu hattında ilerleyerek mesafe puanı kazan.' },
+        city: { label: 'ŞEHİR GÖREVLERİ', desc: 'Eskişehir semtlerine uğrayarak görevleri tamamla.', hint: 'Haritadaki semt noktasına ulaş ve yeni görevi al.' }
+      };
+
+      var SPEED_TO_KMH = 4.8;
+
+      var state = {
+        screen: 'menu',
+        mode: 'free',
+        driverName: 'Eskişehirli',
+        cash: 150,
+        score: 0,
+        fuel: 100,
+        damage: 0,
+        headlightsOn: true,
+        soundEnabled: true,
+        graphicsQuality: 'high',
+        timeHour: 22.5,
+        autoCycle: true,
+        steerSensitivity: 1.0,
+        cameraDist: 11.5,
+        renderMode: 'none',
+        carConfig: {
+          model: 'sedan',
+          color: '#38bdf8',
+          owned: { sedan: true, coupe: false, suv: false, sport: false }
+        },
+        inputs: { left: false, right: false, gas: false, brake: false },
+        car: { x: 0, y: 0, z: 0, speed: 0, yaw: Math.PI, steerAngle: 0 },
+        mission: {
+          parkTarget: { x: 140, z: -80, radius: 10.0 },
+          checkpointIndex: 0,
+          timeLeft: 75,
+          cityGoalIndex: 0,
+          completedCount: 0
+        },
+        toastTimer: 0,
+        netEmitTimer: 0,
+        onlineConnected: false
+      };
+
+      // Real Eskişehir Landmarks converted to local meters
+      var eskisehirCheckpoints = [
+        Object.assign({ name: 'Köprübaşı Merkez' }, latLonToXZ(39.7767, 30.5206)),
+        Object.assign({ name: 'Adalar / Porsuk Kenarı' }, latLonToXZ(39.7755, 30.5152)),
+        Object.assign({ name: 'Espark / Bağlar' }, latLonToXZ(39.7824, 30.5113)),
+        Object.assign({ name: 'Odunpazarı Meydanı' }, latLonToXZ(39.7642, 30.5245)),
+        Object.assign({ name: 'Sazova Yolu / Kütahya Cad.' }, latLonToXZ(39.7675, 30.4890))
+      ];
+
+      var dom = {
+        container: document.getElementById('game-container'),
+        toast: document.getElementById('toast-banner'),
+        screens: {
+          menu: document.getElementById('screen-menu'),
+          garage: document.getElementById('screen-garage'),
+          settings: document.getElementById('screen-settings'),
+          play: document.getElementById('screen-play')
+        },
+        inputDriverName: document.getElementById('input-driver-name'),
+        menuMapBadge: document.getElementById('menu-map-badge'),
+        menuOnlineBadge: document.getElementById('menu-online-badge'),
+        hudOnlineCount: document.getElementById('hud-online-count'),
+        menuCash: document.getElementById('menu-cash'),
+        menuSelectedCar: document.getElementById('menu-selected-car'),
+        menuTimeBadge: document.getElementById('menu-time-badge'),
+        menuModeDesc: document.getElementById('menu-mode-desc'),
+        modeButtons: Array.prototype.slice.call(document.querySelectorAll('.mode-pill')),
+        btnPlay: document.getElementById('btn-play'),
+        btnGarage: document.getElementById('btn-garage'),
+        btnSettings: document.getElementById('btn-settings'),
+        btnGarageBack: document.getElementById('btn-garage-back'),
+        btnSettingsBack: document.getElementById('btn-settings-back'),
+        garageCash: document.getElementById('garage-cash'),
+        garageActiveBadge: document.getElementById('garage-active-badge'),
+        garageStatsBadge: document.getElementById('garage-stats-badge'),
+        garageCarDesc: document.getElementById('garage-car-desc'),
+        garageCarsGrid: document.getElementById('garage-cars-grid'),
+        garageColorSwatches: Array.prototype.slice.call(document.querySelectorAll('#garage-color-swatches button[data-color]')),
+        btnGarageService: document.getElementById('btn-garage-service'),
+        inputTimeHour: document.getElementById('input-time-hour'),
+        inputAutoCycle: document.getElementById('input-auto-cycle'),
+        inputSteerSens: document.getElementById('input-steer-sens'),
+        inputCamDist: document.getElementById('input-cam-dist'),
+        settingsTimeLabel: document.getElementById('settings-time-label'),
+        settingsSteerVal: document.getElementById('settings-steer-val'),
+        settingsCamVal: document.getElementById('settings-cam-val'),
+        btnToggleQuality: document.getElementById('btn-toggle-quality'),
+        settingsQualityLabel: document.getElementById('settings-quality-label'),
+        btnToggleSound: document.getElementById('btn-toggle-sound'),
+        settingsSoundLabel: document.getElementById('settings-sound-label'),
+        presetHourButtons: Array.prototype.slice.call(document.querySelectorAll('[data-preset-hour]')),
+        hudSpeed: document.getElementById('hud-speed'),
+        hudScore: document.getElementById('hud-score'),
+        hudCash: document.getElementById('hud-cash'),
+        hudFuelText: document.getElementById('hud-fuel-text'),
+        hudFuelBar: document.getElementById('hud-fuel-bar'),
+        hudDamageText: document.getElementById('hud-damage-text'),
+        hudDamageBar: document.getElementById('hud-damage-bar'),
+        hudModeLabel: document.getElementById('hud-mode-label'),
+        hudZoneLabel: document.getElementById('hud-zone-label'),
+        hudMissionText: document.getElementById('hud-mission-text'),
+        hudClock: document.getElementById('hud-clock'),
+        btnResetCenter: document.getElementById('btn-reset-center'),
+        btnHeadlights: document.getElementById('btn-headlights'),
+        btnHudMenu: document.getElementById('btn-hud-menu'),
+        btnLeft: document.getElementById('btn-left'),
+        btnRight: document.getElementById('btn-right'),
+        btnGas: document.getElementById('btn-gas'),
+        btnBrake: document.getElementById('btn-brake')
+      };
+
+      function showToast(message, tone) {
+        if (!dom.toast) return;
+        dom.toast.textContent = message;
+        dom.toast.classList.remove('hidden-screen');
+        dom.toast.style.borderColor = tone === 'error'
+          ? 'rgba(248, 113, 113, 0.75)'
+          : (tone === 'success' ? 'rgba(74, 222, 128, 0.75)' : 'rgba(56, 189, 248, 0.65)');
+        state.toastTimer = 2.8;
+      }
+
+      function formatClock(hourVal) {
+        var norm = ((hourVal % 24) + 24) % 24;
+        var hh = Math.floor(norm);
+        var mm = Math.floor((norm - hh) * 60);
+        var period = (norm >= 5 && norm < 8) ? 'Gün Doğumu' : (norm >= 8 && norm < 17.5) ? 'Gündüz' : (norm >= 17.5 && norm < 20.5) ? 'Gün Batımı' : 'Gece';
+        return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ' • ' + period;
+      }
+
+      var audioCtx = null;
+      function playTone(freq, dur) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.frequency.value = freq;
+          gain.gain.value = 0.04;
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
+      }
+
+      // =========================================================================
+      // DETAILED 3D CAR MODEL BUILDER (NOT A RECTANGLE) + FLOATING DRIVER NAME
+      // =========================================================================
+      function createDriverNameSprite(driverName) {
+        var canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        var ctx = canvas.getContext('2d');
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Rounded dark pill background
+        var padX = 28, padY = 26, boxW = canvas.width - padX * 2, boxH = canvas.height - padY * 2, r = 34;
+        ctx.fillStyle = 'rgba(9, 15, 29, 0.86)';
+        ctx.beginPath();
+        ctx.moveTo(padX + r, padY);
+        ctx.lineTo(padX + boxW - r, padY);
+        ctx.quadraticCurveTo(padX + boxW, padY, padX + boxW, padY + r);
+        ctx.lineTo(padX + boxW, padY + boxH - r);
+        ctx.quadraticCurveTo(padX + boxW, padY + boxH, padX + boxW - r, padY + boxH);
+        ctx.lineTo(padX + r, padY + boxH);
+        ctx.quadraticCurveTo(padX, padY + boxH, padX, padY + boxH - r);
+        ctx.lineTo(padX, padY + r);
+        ctx.quadraticCurveTo(padX, padY, padX + r, padY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.stroke();
+
+        // Driver name text
+        ctx.font = '800 42px Inter, Arial, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText((driverName || 'Sürücü').slice(0, 18), canvas.width / 2, canvas.height / 2 + 2);
+
+        var texture = new THREE.CanvasTexture(canvas);
+        texture.needsUpdate = true;
+        var mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+        var sprite = new THREE.Sprite(mat);
+        sprite.scale.set(4.6, 1.15, 1);
+        sprite.position.set(0, 2.55, 0);
+        return sprite;
+      }
+
+      function buildDetailed3DCar(options) {
+        var opts = options || {};
+        var colorHex = opts.color || '#38bdf8';
+        var modelType = opts.model || 'sedan';
+        var isLocal = !!opts.isLocal;
+
+        var carGroup = new THREE.Group();
+        var bodyMat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.26,
+          metalness: 0.55
+        });
+        var darkTrimMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.5,
+          metalness: 0.3
+        });
+        var glassMat = new THREE.MeshStandardMaterial({
+          color: 0x0c192c,
+          roughness: 0.12,
+          metalness: 0.85,
+          transparent: true,
+          opacity: 0.88
+        });
+        var chromeMat = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.2,
+          metalness: 0.9
+        });
+
+        // Lower sculptural body + hood + trunk
+        var lowerChassis = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.54, 4.46), bodyMat);
+        lowerChassis.position.set(0, 0.62, 0);
+        lowerChassis.castShadow = true;
+        carGroup.add(lowerChassis);
+
+        // Hood slope (+Z front)
+        var hood = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 1.38), bodyMat);
+        hood.position.set(0, 0.92, 1.44);
+        hood.rotation.x = 0.08;
+        carGroup.add(hood);
+
+        // Trunk / Rear deck (-Z rear)
+        var trunk = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 0.95), bodyMat);
+        trunk.position.set(0, 0.93, -1.68);
+        carGroup.add(trunk);
+
+        // Cabin roof & pillars
+        var cabinBody = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 2.08), bodyMat);
+        cabinBody.position.set(0, 1.24, -0.15);
+        carGroup.add(cabinBody);
+
+        // Sloped Windshield (+Z) & Rear Window (-Z) & Side Windows
+        var windshield = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.52, 0.12), glassMat);
+        windshield.position.set(0, 1.22, 0.92);
+        windshield.rotation.x = -0.45;
+        carGroup.add(windshield);
+
+        var rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.48, 0.12), glassMat);
+        rearGlass.position.set(0, 1.22, -1.22);
+        rearGlass.rotation.x = 0.42;
+        carGroup.add(rearGlass);
+
+        var sideWindowL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.78), glassMat);
+        sideWindowL.position.set(0.86, 1.24, -0.15);
+        var sideWindowR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.78), glassMat);
+        sideWindowR.position.set(-0.86, 1.24, -0.15);
+        carGroup.add(sideWindowL, sideWindowR);
+
+        // Front & Rear Bumpers + Front Grille + Side Mirrors + Spoiler
+        var frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.34, 0.34), darkTrimMat);
+        frontBumper.position.set(0, 0.46, 2.22);
+        var rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.34, 0.34), darkTrimMat);
+        rearBumper.position.set(0, 0.46, -2.22);
+        var grille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 0.08), chromeMat);
+        grille.position.set(0, 0.64, 2.25);
+
+        var mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.18), bodyMat);
+        mirrorL.position.set(1.08, 1.04, 0.65);
+        var mirrorR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.18), bodyMat);
+        mirrorR.position.set(-1.08, 1.04, 0.65);
+        carGroup.add(frontBumper, rearBumper, grille, mirrorL, mirrorR);
+
+        // Headlights (+Z) & Red Taillights (-Z)
+        var headBulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 1.6 });
+        var headGeo = new THREE.BoxGeometry(0.42, 0.16, 0.1);
+        var hlL = new THREE.Mesh(headGeo, headBulbMat); hlL.position.set(0.72, 0.74, 2.24);
+        var hlR = new THREE.Mesh(headGeo, headBulbMat); hlR.position.set(-0.72, 0.74, 2.24);
+
+        var tailBulbMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.4 });
+        var tlL = new THREE.Mesh(headGeo, tailBulbMat); tlL.position.set(0.72, 0.74, -2.24);
+        var tlR = new THREE.Mesh(headGeo, tailBulbMat); tlR.position.set(-0.72, 0.74, -2.24);
+        carGroup.add(hlL, hlR, tlL, tlR);
+
+        // 4 Detailed Wheels (Tire + Metallic Rim + Spokes)
+        var wheelEntries = [];
+        var wheelPositions = [
+          { x: 1.04, z: 1.38, front: true },
+          { x: -1.04, z: 1.38, front: true },
+          { x: 1.04, z: -1.38, front: false },
+          { x: -1.04, z: -1.38, front: false }
+        ];
+        var wr = 0.39, ww = 0.28;
+        wheelPositions.forEach(function (wp) {
+          var pivot = new THREE.Group();
+          pivot.position.set(wp.x, wr, wp.z);
+          var spinner = new THREE.Group();
+          pivot.add(spinner);
+
+          var tireGeo = new THREE.CylinderGeometry(wr, wr, ww, 18);
+          tireGeo.rotateZ(Math.PI / 2);
+          spinner.add(new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 })));
+
+          var rimGeo = new THREE.CylinderGeometry(wr * 0.58, wr * 0.58, ww + 0.03, 14);
+          rimGeo.rotateZ(Math.PI / 2);
+          spinner.add(new THREE.Mesh(rimGeo, chromeMat));
+
+          var spokeGeo = new THREE.BoxGeometry(ww + 0.05, wr * 0.92, wr * 0.16);
+          spinner.add(new THREE.Mesh(spokeGeo, darkTrimMat));
+
+          carGroup.add(pivot);
+          wheelEntries.push({ pivot: pivot, spinner: spinner, isFront: wp.front, radius: wr });
+        });
+
+        // Apply model proportions
+        applyModelProportions(carGroup, modelType);
+
+        // Floating Driver Name Tag above remote cars
+        var nameSprite = null;
+        if (!isLocal) {
+          nameSprite = createDriverNameSprite(opts.name || 'Sürücü');
+          carGroup.add(nameSprite);
+        }
+
+        carGroup.userData = {
+          bodyMat: bodyMat,
+          headBulbMat: headBulbMat,
+          wheels: wheelEntries,
+          nameSprite: nameSprite,
+          driverName: opts.name || 'Sürücü',
+          modelType: modelType
+        };
+
+        return carGroup;
+      }
+
+      function applyModelProportions(group, modelType) {
+        if (!group) return;
+        if (modelType === 'suv') group.scale.set(1.12, 1.2, 1.06);
+        else if (modelType === 'sport') group.scale.set(1.05, 0.9, 1.06);
+        else if (modelType === 'coupe') group.scale.set(1.02, 0.95, 1.0);
+        else group.scale.set(1.0, 1.0, 1.0);
+      }
+
+      // =========================================================================
+      // MULTIPLAYER (SOCKET.IO)
+      // =========================================================================
+      var socket = null;
+      var remotePlayers = {};
+
+      function upsertRemotePlayer(p) {
+        if (!p || !p.id || (socket && p.id === socket.id)) return;
+        var entry = remotePlayers[p.id];
+        if (!entry) {
+          var mesh = null;
+          if (state.renderMode === 'three' && scene) {
+            mesh = buildDetailed3DCar({
+              color: p.color || '#f97316',
+              model: p.model || 'sedan',
+              name: p.name || 'Sürücü',
+              isLocal: false
+            });
+            mesh.position.set(p.x || 0, p.y || 0, p.z || 0);
+            mesh.rotation.y = typeof p.yaw === 'number' ? p.yaw : Math.PI;
+            scene.add(mesh);
+          }
+          entry = {
+            data: Object.assign({}, p),
+            mesh: mesh,
+            targetX: p.x || 0,
+            targetY: p.y || 0,
+            targetZ: p.z || 0,
+            targetYaw: typeof p.yaw === 'number' ? p.yaw : Math.PI,
+            targetSteer: p.steerAngle || 0,
+            speed: p.speed || 0
+          };
+          remotePlayers[p.id] = entry;
+        } else {
+          entry.targetX = typeof p.x === 'number' ? p.x : entry.targetX;
+          entry.targetY = typeof p.y === 'number' ? p.y : entry.targetY;
+          entry.targetZ = typeof p.z === 'number' ? p.z : entry.targetZ;
+          entry.targetYaw = typeof p.yaw === 'number' ? p.yaw : entry.targetYaw;
+          entry.targetSteer = typeof p.steerAngle === 'number' ? p.steerAngle : entry.targetSteer;
+          entry.speed = typeof p.speed === 'number' ? p.speed : entry.speed;
+
+          if (entry.mesh && entry.mesh.userData) {
+            if (p.color && entry.mesh.userData.bodyMat) {
+              entry.mesh.userData.bodyMat.color.set(p.color);
+            }
+            if (p.model && p.model !== entry.mesh.userData.modelType) {
+              entry.mesh.userData.modelType = p.model;
+              applyModelProportions(entry.mesh, p.model);
+            }
+            if (typeof p.headlightsOn === 'boolean' && entry.mesh.userData.headBulbMat) {
+              entry.mesh.userData.headBulbMat.emissiveIntensity = p.headlightsOn ? 1.6 : 0;
+            }
+            if (p.name && p.name !== entry.mesh.userData.driverName) {
+              entry.mesh.userData.driverName = p.name;
+              if (entry.mesh.userData.nameSprite) {
+                entry.mesh.remove(entry.mesh.userData.nameSprite);
+              }
+              var nextSprite = createDriverNameSprite(p.name);
+              entry.mesh.userData.nameSprite = nextSprite;
+              entry.mesh.add(nextSprite);
+            }
+          }
+        }
+        updateOnlineCountUI();
+      }
+
+      function removeRemotePlayer(id) {
+        var entry = remotePlayers[id];
+        if (!entry) return;
+        if (entry.mesh && scene) scene.remove(entry.mesh);
+        delete remotePlayers[id];
+        updateOnlineCountUI();
+      }
+
+      function updateOnlineCountUI() {
+        var count = (state.onlineConnected ? 1 : 0) + Object.keys(remotePlayers).length;
+        if (dom.menuOnlineBadge) dom.menuOnlineBadge.textContent = state.onlineConnected ? 'ONLINE: ' + count + ' SÜRÜCÜ' : 'ONLINE: BAĞLANTI YOK';
+        if (dom.hudOnlineCount) dom.hudOnlineCount.textContent = count + ' Online';
+      }
+
+      function emitProfile() {
+        if (!socket || !state.onlineConnected) return;
+        socket.emit('playerProfile', {
+          name: state.driverName,
+          model: state.carConfig.model,
+          color: state.carConfig.color,
+          mode: state.mode
+        });
+      }
+
+      function initSocket() {
+        if (typeof io === 'undefined') { updateOnlineCountUI(); return; }
+        socket = io();
+        socket.on('connect', function () { state.onlineConnected = true; updateOnlineCountUI(); emitProfile(); });
+        socket.on('disconnect', function () { state.onlineConnected = false; updateOnlineCountUI(); });
+        socket.on('init', function (payload) {
+          var map = (payload && payload.players) || {};
+          Object.keys(map).forEach(function (id) { upsertRemotePlayer(map[id]); });
+        });
+        socket.on('playerJoined', function (p) { upsertRemotePlayer(p); if (p && p.name) showToast(p.name + ' Eskişehir haritasına katıldı.', 'success'); });
+        socket.on('playerUpdated', function (p) { upsertRemotePlayer(p); });
+        socket.on('playerState', function (p) { upsertRemotePlayer(p); });
+        socket.on('playerLeft', function (id) { removeRemotePlayer(id); });
+      }
+
+      function updateRemotePlayers(dt) {
+        var ids = Object.keys(remotePlayers);
+        var f = Math.min(1, dt * 12);
+        for (var i = 0; i < ids.length; i++) {
+          var e = remotePlayers[ids[i]];
+          if (!e.mesh) continue;
+          e.mesh.position.x += (e.targetX - e.mesh.position.x) * f;
+          e.mesh.position.y += (e.targetY - e.mesh.position.y) * f;
+          e.mesh.position.z += (e.targetZ - e.mesh.position.z) * f;
+          e.mesh.rotation.y = e.targetYaw;
+
+          if (e.mesh.userData && e.mesh.userData.wheels) {
+            var spinStep = (e.speed || 0) * dt;
+            e.mesh.userData.wheels.forEach(function (w) {
+              w.pivot.rotation.y = w.isFront ? (e.targetSteer || 0) : 0;
+              w.spinner.rotation.x += spinStep / w.radius;
+            });
+          }
+        }
+      }
+
+      // =========================================================================
+      // UI & SCREENS
+      // =========================================================================
+      function showScreen(targetScreen) {
+        state.screen = targetScreen;
+        ['menu', 'garage', 'settings', 'play'].forEach(function (k) {
+          if (dom.screens[k]) dom.screens[k].classList.toggle('hidden-screen', k !== targetScreen);
+        });
+        if (targetScreen !== 'play') {
+          activePointers.clear();
+          state.inputs.left = state.inputs.right = state.inputs.gas = state.inputs.brake = false;
+          syncControlButtonStates();
+        }
+        syncAllUI();
+      }
+
+      function setMode(newMode) {
+        if (!MODE_INFO[newMode]) return;
+        state.mode = newMode;
+        state.mission.timeLeft = 75;
+        state.mission.checkpointIndex = 0;
+        state.mission.cityGoalIndex = 0;
+        dom.modeButtons.forEach(function (btn) { btn.classList.toggle('active', btn.getAttribute('data-mode') === newMode); });
+        if (dom.menuModeDesc) dom.menuModeDesc.textContent = MODE_INFO[newMode].desc;
+        emitProfile();
+        syncHudStatic();
+      }
+
+      function applyCarCustomization() {
+        var preset = CAR_CATALOG[state.carConfig.model] || CAR_CATALOG.sedan;
+        var gripLabel = preset.grip >= 19.5 ? 'Yüksek' : (preset.grip >= 17.5 ? 'İyi' : 'Dengeli');
+        if (dom.menuSelectedCar) dom.menuSelectedCar.textContent = 'ARAÇ: ' + preset.name;
+        if (dom.garageActiveBadge) dom.garageActiveBadge.textContent = preset.name.toUpperCase() + ' • AKTİF';
+        if (dom.garageStatsBadge) dom.garageStatsBadge.textContent = 'İvme: ' + preset.accel.toFixed(0) + ' • Tutuş: ' + gripLabel;
+        if (dom.garageCarDesc) dom.garageCarDesc.textContent = preset.desc;
+        dom.garageColorSwatches.forEach(function (sw) {
+          var c = sw.getAttribute('data-color');
+          sw.style.borderColor = (c && c.toLowerCase() === state.carConfig.color.toLowerCase()) ? '#ffffff' : 'transparent';
+        });
+        if (state.renderMode === 'three' && playerCarGroup && playerCarGroup.userData) {
+          playerCarGroup.userData.bodyMat.color.set(state.carConfig.color);
+          applyModelProportions(playerCarGroup, state.carConfig.model);
+        }
+        renderGarageCards();
+        emitProfile();
+      }
+
+      function renderGarageCards() {
+        if (!dom.garageCarsGrid) return;
+        var order = ['sedan', 'coupe', 'suv', 'sport'];
+        var html = '';
+        order.forEach(function (id) {
+          var item = CAR_CATALOG[id];
+          var owned = !!state.carConfig.owned[id];
+          var selected = state.carConfig.model === id;
+          html += '<div class="glass-panel rounded-2xl p-4 flex flex-col justify-between gap-3 border ' + (selected ? 'border-sky-400' : 'border-slate-700/60') + '">';
+          html += '<div class="space-y-1.5"><div class="flex items-center justify-between"><h3 class="text-sm font-black text-white">' + item.name + '</h3><span class="text-xs font-extrabold ' + (owned ? 'text-emerald-400' : 'text-amber-300') + '">' + (owned ? 'SAHİP' : item.price + '₺') + '</span></div>';
+          html += '<p class="text-[11px] text-slate-300">' + item.desc + '</p></div>';
+          if (selected) html += '<button type="button" data-garage-action="select" data-car-id="' + id + '" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white cursor-pointer">SEÇİLİ ARAÇ</button>';
+          else if (owned) html += '<button type="button" data-garage-action="select" data-car-id="' + id + '" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 cursor-pointer">ARACI SEÇ</button>';
+          else html += '<button type="button" data-garage-action="buy" data-car-id="' + id + '" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer">SATIN AL (' + item.price + '₺)</button>';
+          html += '</div>';
+        });
+        dom.garageCarsGrid.innerHTML = html;
+      }
+
+      function syncHudStatic() {
+        var info = MODE_INFO[state.mode] || MODE_INFO.free;
+        if (dom.hudModeLabel) dom.hudModeLabel.textContent = info.label;
+        if (dom.hudMissionText) {
+          if (state.mode === 'park') dom.hudMissionText.textContent = 'Eskişehir otopark alanına git ve yavaşça park et.';
+          else if (state.mode === 'time') {
+            var cp = eskisehirCheckpoints[state.mission.checkpointIndex % eskisehirCheckpoints.length];
+            dom.hudMissionText.textContent = 'Hedef: ' + cp.name + ' • Süre: ' + Math.max(0, Math.ceil(state.mission.timeLeft)) + ' sn';
+          } else if (state.mode === 'city') {
+            var cg = eskisehirCheckpoints[state.mission.cityGoalIndex % eskisehirCheckpoints.length];
+            dom.hudMissionText.textContent = 'Semt Görevi: ' + cg.name + ' noktasına ulaş.';
+          } else dom.hudMissionText.textContent = info.hint;
+        }
+        if (dom.btnHeadlights) dom.btnHeadlights.textContent = state.headlightsOn ? 'FAR: AÇIK' : 'FAR: KAPALI';
+      }
+
+      function syncAllUI() {
+        var cashText = 'BÜTÇE: ' + Math.round(state.cash) + '₺';
+        if (dom.menuCash) dom.menuCash.textContent = cashText;
+        if (dom.garageCash) dom.garageCash.textContent = cashText;
+        if (dom.hudCash) dom.hudCash.textContent = Math.round(state.cash) + '₺';
+        if (dom.hudScore) dom.hudScore.textContent = String(Math.round(state.score));
+        var clockStr = formatClock(state.timeHour);
+        if (dom.menuTimeBadge) dom.menuTimeBadge.textContent = 'ZAMAN: ' + clockStr;
+        if (dom.hudClock) dom.hudClock.textContent = clockStr;
+        if (dom.settingsTimeLabel) dom.settingsTimeLabel.textContent = clockStr;
+        if (dom.inputTimeHour) dom.inputTimeHour.value = String(state.timeHour);
+        if (dom.inputAutoCycle) dom.inputAutoCycle.checked = !!state.autoCycle;
+        if (dom.inputSteerSens) dom.inputSteerSens.value = String(state.steerSensitivity);
+        if (dom.inputCamDist) dom.inputCamDist.value = String(state.cameraDist);
+        if (dom.settingsSteerVal) dom.settingsSteerVal.textContent = state.steerSensitivity.toFixed(2) + 'x';
+        if (dom.settingsCamVal) dom.settingsCamVal.textContent = state.cameraDist < 10 ? 'Yakın' : (state.cameraDist > 15 ? 'Uzak' : 'Standart');
+        if (dom.settingsQualityLabel) dom.settingsQualityLabel.textContent = state.graphicsQuality === 'high' ? 'YÜKSEK' : 'DÜŞÜK';
+        if (dom.settingsSoundLabel) dom.settingsSoundLabel.textContent = state.soundEnabled ? 'AÇIK' : 'KAPALI';
+        if (dom.hudFuelText) dom.hudFuelText.textContent = Math.round(state.fuel) + '%';
+        if (dom.hudFuelBar) dom.hudFuelBar.style.width = Math.round(state.fuel) + '%';
+        if (dom.hudDamageText) dom.hudDamageText.textContent = Math.round(state.damage) + '%';
+        if (dom.hudDamageBar) dom.hudDamageBar.style.width = Math.round(state.damage) + '%';
+        updateOnlineCountUI();
+        applyCarCustomization();
+        syncHudStatic();
+      }
+
+      // MULTI-TOUCH POINTER CONTROLS FOR TABLET
+      var activePointers = new Map();
+
+      function recomputeInputsFromPointers() {
+        var left = false, right = false, gas = false, brake = false;
+        activePointers.forEach(function (keyName) {
+          if (keyName === 'left') left = true;
+          else if (keyName === 'right') right = true;
+          else if (keyName === 'gas') gas = true;
+          else if (keyName === 'brake') brake = true;
+        });
+        state.inputs.left = left;
+        state.inputs.right = right;
+        state.inputs.gas = gas;
+        state.inputs.brake = brake;
+        syncControlButtonStates();
+      }
+
+      function syncControlButtonStates() {
+        if (dom.btnLeft) dom.btnLeft.classList.toggle('active', !!state.inputs.left);
+        if (dom.btnRight) dom.btnRight.classList.toggle('active', !!state.inputs.right);
+        if (dom.btnGas) dom.btnGas.classList.toggle('active', !!state.inputs.gas);
+        if (dom.btnBrake) dom.btnBrake.classList.toggle('active', !!state.inputs.brake);
+      }
+
+      function bindMultiTouchControl(btn, keyName) {
+        if (!btn) return;
+        btn.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (btn.setPointerCapture) {
+            try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+          activePointers.set(e.pointerId, keyName);
+          recomputeInputsFromPointers();
+        }, { passive: false });
+
+        function releasePointer(e) {
+          if (activePointers.has(e.pointerId)) {
+            activePointers.delete(e.pointerId);
+            recomputeInputsFromPointers();
+          }
+        }
+        btn.addEventListener('pointerup', releasePointer);
+        btn.addEventListener('pointercancel', releasePointer);
+        btn.addEventListener('lostpointercapture', releasePointer);
+      }
+
+      function wireUIEvents() {
+        if (dom.inputDriverName) {
+          dom.inputDriverName.addEventListener('input', function () {
+            state.driverName = (dom.inputDriverName.value || 'Sürücü').trim().slice(0, 18) || 'Sürücü';
+            emitProfile();
+          });
+        }
+        if (dom.btnPlay) dom.btnPlay.addEventListener('click', function () { playTone(520, 0.08); showScreen('play'); showToast('Eskişehir sürüşü başladı!', 'success'); });
+        if (dom.btnGarage) dom.btnGarage.addEventListener('click', function () { showScreen('garage'); });
+        if (dom.btnSettings) dom.btnSettings.addEventListener('click', function () { showScreen('settings'); });
+        if (dom.btnGarageBack) dom.btnGarageBack.addEventListener('click', function () { showScreen('menu'); });
+        if (dom.btnSettingsBack) dom.btnSettingsBack.addEventListener('click', function () { showScreen('menu'); });
+        if (dom.btnHudMenu) dom.btnHudMenu.addEventListener('click', function () { showScreen('menu'); });
+
+        if (dom.btnResetCenter) dom.btnResetCenter.addEventListener('click', function () {
+          state.car.x = 0; state.car.z = 0; state.car.speed = 0; state.car.yaw = Math.PI;
+          showToast('Köprübaşı merkeze dönüldü.');
+        });
+
+        if (dom.btnHeadlights) dom.btnHeadlights.addEventListener('click', function () {
+          state.headlightsOn = !state.headlightsOn;
+          updateHeadlightVisuals();
+          syncHudStatic();
+          emitProfile();
+        });
+
+        if (dom.btnToggleQuality) dom.btnToggleQuality.addEventListener('click', function () {
+          state.graphicsQuality = state.graphicsQuality === 'high' ? 'low' : 'high';
+          if (renderer) renderer.setPixelRatio(state.graphicsQuality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+          syncAllUI();
+        });
+
+        if (dom.btnToggleSound) dom.btnToggleSound.addEventListener('click', function () { state.soundEnabled = !state.soundEnabled; syncAllUI(); });
+
+        dom.modeButtons.forEach(function (btn) {
+          btn.addEventListener('click', function () { setMode(btn.getAttribute('data-mode')); });
+        });
+
+        if (dom.garageCarsGrid) {
+          dom.garageCarsGrid.addEventListener('click', function (e) {
+            var t = e.target;
+            while (t && t !== dom.garageCarsGrid && !t.getAttribute('data-garage-action')) t = t.parentElement;
+            if (!t || !t.getAttribute) return;
+            var action = t.getAttribute('data-garage-action');
+            var carId = t.getAttribute('data-car-id');
+            var preset = CAR_CATALOG[carId];
+            if (!preset) return;
+            if (action === 'select' && state.carConfig.owned[carId]) { state.carConfig.model = carId; applyCarCustomization(); }
+            else if (action === 'buy' && !state.carConfig.owned[carId] && state.cash >= preset.price) {
+              state.cash -= preset.price; state.carConfig.owned[carId] = true; state.carConfig.model = carId; syncAllUI();
+            }
+          });
+        }
+
+        dom.garageColorSwatches.forEach(function (sw) {
+          sw.addEventListener('click', function () { state.carConfig.color = sw.getAttribute('data-color'); applyCarCustomization(); });
+        });
+
+        if (dom.btnGarageService) dom.btnGarageService.addEventListener('click', function () {
+          if (state.cash >= 25) { state.cash -= 25; state.damage = 0; state.fuel = 100; syncAllUI(); showToast('Tamir ve yakıt tamamlandı!', 'success'); }
+        });
+
+        if (dom.inputTimeHour) dom.inputTimeHour.addEventListener('input', function () { state.timeHour = parseFloat(dom.inputTimeHour.value) || 22.5; updateLightingCycle(); syncAllUI(); });
+        if (dom.inputAutoCycle) dom.inputAutoCycle.addEventListener('change', function () { state.autoCycle = !!dom.inputAutoCycle.checked; });
+        dom.presetHourButtons.forEach(function (b) { b.addEventListener('click', function () { state.timeHour = parseFloat(b.getAttribute('data-preset-hour')) || 22.5; updateLightingCycle(); syncAllUI(); }); });
+        if (dom.inputSteerSens) dom.inputSteerSens.addEventListener('input', function () { state.steerSensitivity = parseFloat(dom.inputSteerSens.value) || 1; syncAllUI(); });
+        if (dom.inputCamDist) dom.inputCamDist.addEventListener('input', function () { state.cameraDist = parseFloat(dom.inputCamDist.value) || 11.5; syncAllUI(); });
+
+        bindMultiTouchControl(dom.btnLeft, 'left');
+        bindMultiTouchControl(dom.btnRight, 'right');
+        bindMultiTouchControl(dom.btnGas, 'gas');
+        bindMultiTouchControl(dom.btnBrake, 'brake');
+
+        window.addEventListener('keydown', function (e) {
+          if (document.activeElement === dom.inputDriverName) return;
+          var code = e.code || '';
+          if (code === 'ArrowLeft' || code === 'KeyA') state.inputs.left = true;
+          else if (code === 'ArrowRight' || code === 'KeyD') state.inputs.right = true;
+          else if (code === 'ArrowUp' || code === 'KeyW') state.inputs.gas = true;
+          else if (code === 'ArrowDown' || code === 'KeyS') state.inputs.brake = true;
+          else if (code === 'KeyL') { state.headlightsOn = !state.headlightsOn; updateHeadlightVisuals(); syncHudStatic(); emitProfile(); }
+          syncControlButtonStates();
+        });
+
+        window.addEventListener('keyup', function (e) {
+          var code = e.code || '';
+          if (code === 'ArrowLeft' || code === 'KeyA') state.inputs.left = false;
+          else if (code === 'ArrowRight' || code === 'KeyD') state.inputs.right = false;
+          else if (code === 'ArrowUp' || code === 'KeyW') state.inputs.gas = false;
+          else if (code === 'ArrowDown' || code === 'KeyS') state.inputs.brake = false;
+          syncControlButtonStates();
+        });
+
+        window.addEventListener('blur', function () {
+          activePointers.clear();
+          state.inputs.left = state.inputs.right = state.inputs.gas = state.inputs.brake = false;
+          syncControlButtonStates();
+        });
+      }
+
+      // =========================================================================
+      // THREE.JS ESKİŞEHİR REAL MAP SCENE (OVERPASS OSM + FALLBACK ARTERIES)
+      // =========================================================================
+      var scene = null, camera = null, renderer = null, ambientLight = null, sunLight = null;
+      var playerCarGroup = null, headlightBeamLeft = null, headlightBeamRight = null;
+      var targetMarkerMesh = null;
+      var camOrbitOffset = { yaw: 0 }, isDraggingCamera = false, lastPointerX = 0;
+
+      function createRoadRibbon(points, width, yOffset, material) {
+        if (points.length < 2) return null;
+        var positions = [];
+        var uvs = [];
+        var halfW = width * 0.5;
+
+        for (var i = 0; i < points.length - 1; i++) {
+          var p0 = points[i];
+          var p1 = points[i + 1];
+          var dx = p1.x - p0.x;
+          var dz = p1.z - p0.z;
+          var len = Math.hypot(dx, dz);
+          if (len < 0.2) continue;
+
+          var nx = -dz / len;
+          var nz = dx / len;
+
+          var ax = p0.x + nx * halfW, az = p0.z + nz * halfW;
+          var bx = p0.x - nx * halfW, bz = p0.z - nz * halfW;
+          var cx = p1.x + nx * halfW, cz = p1.z + nz * halfW;
+          var dx2 = p1.x - nx * halfW, dz2 = p1.z - nz * halfW;
+
+          positions.push(ax, yOffset, az, bx, yOffset, bz, cx, yOffset, cz);
+          positions.push(bx, yOffset, bz, dx2, yOffset, dz2, cx, yOffset, cz);
+          uvs.push(0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1);
+        }
+
+        if (positions.length === 0) return null;
+        var geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, material);
+      }
+
+      function buildFallbackEskisehirCore() {
+        var roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82, side: THREE.DoubleSide });
+        var waterMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.6, side: THREE.DoubleSide });
+
+        // Porsuk River approximate polyline through Köprübaşı & Adalar
+        var porsukCoords = [
+          [39.7660, 30.4850], [39.7715, 30.5020], [39.7752, 30.5145],
+          [39.7767, 30.5206], [39.7785, 30.5290], [39.7810, 30.5440]
+        ].map(function (c) { return latLonToXZ(c[0], c[1]); });
+        var riverMesh = createRoadRibbon(porsukCoords, 18, 0.015, waterMat);
+        if (riverMesh) scene.add(riverMesh);
+
+        // Major Eskişehir Boulevards (İsmet İnönü Cad., Atatürk Bulvarı, Yunus Emre Cad., Çevre Yolu)
+        var arteries = [
+          [[39.7890, 30.5020], [39.7824, 30.5113], [39.7767, 30.5206], [39.7705, 30.5340]], // İsmet İnönü - Şair Fuzuli
+          [[39.7630, 30.5180], [39.7700, 30.5195], [39.7767, 30.5206], [39.7860, 30.5220]], // Atatürk Bulvarı - Kızılcıklı
+          [[39.7767, 30.5206], [39.7750, 30.5310], [39.7735, 30.5460]], // Yunus Emre Caddesi
+          [[39.7935, 30.4850], [39.7945, 30.5150], [39.7930, 30.5480]]  // Eskişehir Çevre Yolu (D200)
+        ];
+        arteries.forEach(function (line) {
+          var pts = line.map(function (c) { return latLonToXZ(c[0], c[1]); });
+          var m = createRoadRibbon(pts, 15, 0.03, roadMat);
+          if (m) scene.add(m);
+        });
+      }
+
+      function loadRealEskisehirOSM() {
+        var query = '[out:json][timeout:18];(' +
+          'way["highway"~"motorway|trunk|primary|secondary|tertiary|residential"](39.7620,30.4950,39.7920,30.5450);' +
+          'way["waterway"~"river|stream"](39.7620,30.4950,39.7920,30.5450);' +
+          'way["building"](39.7700,30.5100,39.7840,30.5310);' +
+          ');out body;>;out skel qt;';
+
+        var endpoints = [
+          'https://overpass-api.de/api/interpreter',
+          'https://overpass.kumi.systems/api/interpreter'
+        ];
+
+        function tryEndpoint(idx) {
+          if (idx >= endpoints.length) {
+            if (dom.menuMapBadge) dom.menuMapBadge.textContent = 'ESKİŞEHİR HARİTASI (ÇEVRİMDIŞI HATLAR)';
+            return;
+          }
+          fetch(endpoints[idx], {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(query)
+          })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (data) {
+              if (!data || !Array.isArray(data.elements)) throw new Error('Empty OSM');
+              renderOsmElements(data.elements);
+              if (dom.menuMapBadge) dom.menuMapBadge.textContent = 'ESKİŞEHİR GERÇEK HARİTA AKTİF';
+            })
+            .catch(function () {
+              tryEndpoint(idx + 1);
+            });
+        }
+
+        tryEndpoint(0);
+      }
+
+      function renderOsmElements(elements) {
+        var nodes = {};
+        var ways = [];
+        for (var i = 0; i < elements.length; i++) {
+          var el = elements[i];
+          if (el.type === 'node') nodes[el.id] = latLonToXZ(el.lat, el.lon);
+          else if (el.type === 'way' && Array.isArray(el.nodes)) ways.push(el);
+        }
+
+        var majorRoadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82, side: THREE.DoubleSide });
+        var minorRoadMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.88, side: THREE.DoubleSide });
+        var centerLineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide });
+        var waterMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.65, side: THREE.DoubleSide });
+        var buildingPalette = [0x1e293b, 0x273549, 0x172033, 0x2d3b55];
+
+        var buildingCount = 0;
+        for (var w = 0; w < ways.length; w++) {
+          var way = ways[w];
+          var tags = way.tags || {};
+          var pts = [];
+          for (var n = 0; n < way.nodes.length; n++) {
+            var pt = nodes[way.nodes[n]];
+            if (pt) pts.push(pt);
+          }
+          if (pts.length < 2) continue;
+
+          if (tags.waterway) {
+            var wMesh = createRoadRibbon(pts, 18, 0.02, waterMat);
+            if (wMesh) scene.add(wMesh);
+          } else if (tags.highway) {
+            var hw = tags.highway;
+            var isMajor = (hw === 'motorway' || hw === 'trunk' || hw === 'primary' || hw === 'secondary');
+            var roadW = isMajor ? 14 : (hw === 'tertiary' ? 10 : 7.5);
+            var rMesh = createRoadRibbon(pts, roadW, isMajor ? 0.035 : 0.025, isMajor ? majorRoadMat : minorRoadMat);
+            if (rMesh) scene.add(rMesh);
+
+            if (isMajor) {
+              var stripe = createRoadRibbon(pts, 0.35, 0.045, centerLineMat);
+              if (stripe) scene.add(stripe);
+            }
+          } else if (tags.building && buildingCount < 550 && pts.length >= 4) {
+            buildingCount++;
+            var shape = new THREE.Shape();
+            shape.moveTo(pts[0].x, -pts[0].z);
+            for (var s = 1; s < pts.length; s++) {
+              shape.lineTo(pts[s].x, -pts[s].z);
+            }
+            var levels = parseInt(tags['building:levels'], 10);
+            var height = Number.isFinite(levels) && levels > 0 ? levels * 3.6 : (9 + (buildingCount % 5) * 4);
+            var extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+            extrudeGeo.rotateX(-Math.PI / 2);
+            var bMesh = new THREE.Mesh(
+              extrudeGeo,
+              new THREE.MeshStandardMaterial({ color: buildingPalette[buildingCount % buildingPalette.length], roughness: 0.78 })
+            );
+            scene.add(bMesh);
+          }
+        }
+      }
+
+      function buildPlayerCar() {
+        playerCarGroup = buildDetailed3DCar({
+          color: state.carConfig.color,
+          model: state.carConfig.model,
+          name: state.driverName,
+          isLocal: true
+        });
+        playerCarGroup.position.set(state.car.x, 0, state.car.z);
+
+        headlightBeamLeft = new THREE.SpotLight(0xfffbeb, 2.5, 55, Math.PI / 5.5, 0.55, 1.1);
+        headlightBeamLeft.position.set(0.72, 0.85, 2.1);
+        var tL = new THREE.Object3D(); tL.position.set(1.2, 0, 24);
+        playerCarGroup.add(tL); headlightBeamLeft.target = tL; playerCarGroup.add(headlightBeamLeft);
+
+        headlightBeamRight = new THREE.SpotLight(0xfffbeb, 2.5, 55, Math.PI / 5.5, 0.55, 1.1);
+        headlightBeamRight.position.set(-0.72, 0.85, 2.1);
+        var tR = new THREE.Object3D(); tR.position.set(-1.2, 0, 24);
+        playerCarGroup.add(tR); headlightBeamRight.target = tR; playerCarGroup.add(headlightBeamRight);
+
+        scene.add(playerCarGroup);
+      }
+
+      function updateHeadlightVisuals() {
+        var on = !!state.headlightsOn;
+        if (headlightBeamLeft) headlightBeamLeft.intensity = on ? 2.5 : 0;
+        if (headlightBeamRight) headlightBeamRight.intensity = on ? 2.5 : 0;
+        if (playerCarGroup && playerCarGroup.userData && playerCarGroup.userData.headBulbMat) {
+          playerCarGroup.userData.headBulbMat.emissiveIntensity = on ? 1.6 : 0;
+        }
+      }
+
+      function updateLightingCycle() {
+        var h = ((state.timeHour % 24) + 24) % 24;
+        var skyHex = 0x38bdf8, amb = 0.85, sun = 1.1;
+        if (h >= 5 && h < 8) { skyHex = 0xfb923c; amb = 0.65; sun = 0.85; }
+        else if (h >= 8 && h < 17.5) { skyHex = 0x38bdf8; amb = 0.9; sun = 1.15; }
+        else if (h >= 17.5 && h < 20.5) { skyHex = 0xea580c; amb = 0.55; sun = 0.7; }
+        else { skyHex = 0x070d1d; amb = 0.38; sun = 0.32; }
+        if (scene) { scene.background = new THREE.Color(skyHex); scene.fog = new THREE.FogExp2(skyHex, 0.0014); }
+        if (ambientLight) ambientLight.intensity = amb;
+        if (sunLight) sunLight.intensity = sun;
+      }
+
+      function initRenderer() {
+        if (!dom.container) return;
+        var w = dom.container.clientWidth || window.innerWidth;
+        var h = dom.container.clientHeight || window.innerHeight;
+        try {
+          if (typeof THREE !== 'undefined') {
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            dom.container.innerHTML = ''; dom.container.appendChild(renderer.domElement);
+
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(62, w / Math.max(1, h), 0.1, 1800);
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.85); scene.add(ambientLight);
+            sunLight = new THREE.DirectionalLight(0xfff7ed, 1.1); sunLight.position.set(180, 320, -240); scene.add(sunLight);
+
+            var groundGeo = new THREE.PlaneGeometry(5200, 5200); groundGeo.rotateX(-Math.PI / 2);
+            var ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ color: 0x131c2e, roughness: 0.94 }));
+            ground.position.set(0, -0.02, 0);
+            scene.add(ground);
+
+            var markerGeo = new THREE.RingGeometry(3.6, 5.0, 28); markerGeo.rotateX(-Math.PI / 2);
+            targetMarkerMesh = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+            targetMarkerMesh.position.set(eskisehirCheckpoints[0].x, 0.08, eskisehirCheckpoints[0].z);
+            scene.add(targetMarkerMesh);
+
+            buildFallbackEskisehirCore();
+            loadRealEskisehirOSM();
+            buildPlayerCar();
+            updateHeadlightVisuals();
+            updateLightingCycle();
+
+            renderer.domElement.addEventListener('pointerdown', function (e) { isDraggingCamera = true; lastPointerX = e.clientX; });
+            window.addEventListener('pointermove', function (e) { if (!isDraggingCamera) return; camOrbitOffset.yaw -= (e.clientX - lastPointerX) * 0.005; lastPointerX = e.clientX; });
+            window.addEventListener('pointerup', function () { isDraggingCamera = false; });
+
+            state.renderMode = 'three';
+            return;
+          }
+        } catch (e) {}
+        state.renderMode = 'canvas2d';
+      }
+
+      function handleResize() {
+        if (!dom.container || state.renderMode !== 'three' || !renderer || !camera) return;
+        var w = dom.container.clientWidth || window.innerWidth;
+        var h = dom.container.clientHeight || window.innerHeight;
+        camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); renderer.setSize(w, h);
+      }
+
+      function updateDriving(dt) {
+        var car = state.car;
+        var preset = CAR_CATALOG[state.carConfig.model] || CAR_CATALOG.sedan;
+        if (state.fuel <= 0.1) state.fuel = 100;
+
+        var throttle = (state.inputs.gas ? 1 : 0) - (state.inputs.brake ? 1 : 0);
+        var steer = (state.inputs.left ? 1 : 0) - (state.inputs.right ? 1 : 0);
+        var targetSteer = steer !== 0 ? Math.max(-0.42, Math.min(0.42, steer * 0.42 * state.steerSensitivity)) : 0;
+        car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * (steer !== 0 ? 16 : 28));
+
+        if (throttle > 0) car.speed += preset.accel * dt;
+        else if (throttle < 0) car.speed = car.speed > 0.25 ? Math.max(0, car.speed - 34 * dt) : car.speed - 18 * dt;
+        else car.speed -= car.speed * Math.min(1, 1.4 * dt);
+
+        if (car.speed < -18) car.speed = -18;
+        if (steer !== 0 && Math.abs(car.speed) > 0.14) {
+          var revSign = car.speed >= 0 ? 1 : -1;
+          car.yaw += car.steerAngle * 1.95 * Math.min(1, Math.abs(car.speed) / 7.5) * revSign * dt;
+        }
+
+        car.x = Math.max(-2450, Math.min(2450, car.x + Math.sin(car.yaw) * car.speed * dt));
+        car.z = Math.max(-2450, Math.min(2450, car.z + Math.cos(car.yaw) * car.speed * dt));
+        car.y = 0;
+
+        if (playerCarGroup) {
+          var stepDist = car.speed * dt;
+          if (playerCarGroup.userData && playerCarGroup.userData.wheels) {
+            playerCarGroup.userData.wheels.forEach(function (w) {
+              w.pivot.rotation.y = w.isFront ? car.steerAngle : 0;
+              w.spinner.rotation.x += stepDist / w.radius;
+            });
+          }
+          playerCarGroup.position.set(car.x, car.y, car.z);
+          playerCarGroup.rotation.set(0, car.yaw, 0);
+        }
+
+        if (Math.abs(car.speed) > 0.4) state.fuel = Math.max(0, state.fuel - (throttle > 0 ? 0.55 : 0.2) * dt);
+
+        var cp = eskisehirCheckpoints[state.mission.checkpointIndex % eskisehirCheckpoints.length];
+        if (targetMarkerMesh) targetMarkerMesh.position.set(cp.x, 0.08, cp.z);
+
+        if (state.mode === 'time') {
+          state.mission.timeLeft -= dt;
+          if (state.mission.timeLeft <= 0) { state.mission.timeLeft = 75; state.mission.checkpointIndex = 0; }
+          if (Math.hypot(car.x - cp.x, car.z - cp.z) < 16) {
+            state.mission.checkpointIndex += 1;
+            state.mission.timeLeft = Math.min(90, state.mission.timeLeft + 22);
+            state.cash += 50; state.score += 90;
+            showToast(cp.name + ' geçildi! +22 sn', 'success');
+          }
+        } else if (state.mode === 'city') {
+          var cg = eskisehirCheckpoints[state.mission.cityGoalIndex % eskisehirCheckpoints.length];
+          if (targetMarkerMesh) targetMarkerMesh.position.set(cg.x, 0.08, cg.z);
+          if (Math.hypot(car.x - cg.x, car.z - cg.z) < 16) {
+            state.mission.cityGoalIndex += 1;
+            state.cash += 55; state.score += 95;
+            showToast(cg.name + ' görevi tamamlandı!', 'success');
+          }
+        }
+
+        if (Math.abs(car.speed) > 1.5) state.score += Math.abs(car.speed) * dt * 0.45;
+
+        state.netEmitTimer += dt;
+        if (socket && state.onlineConnected && state.netEmitTimer >= 0.06) {
+          state.netEmitTimer = 0;
+          socket.emit('playerState', {
+            x: car.x,
+            y: car.y,
+            z: car.z,
+            yaw: car.yaw,
+            steerAngle: car.steerAngle,
+            speed: car.speed,
+            headlightsOn: state.headlightsOn,
+            mode: state.mode
+          });
+        }
+      }
+
+      function updateWorldCycle(dt) {
+        if (state.autoCycle) { state.timeHour = (state.timeHour + dt * 0.25) % 24; updateLightingCycle(); }
+        if (state.toastTimer > 0) { state.toastTimer -= dt; if (state.toastTimer <= 0 && dom.toast) dom.toast.classList.add('hidden-screen'); }
+      }
+
+      function updateCameraAndRender() {
+        if (state.renderMode !== 'three' || !renderer || !scene || !camera) return;
+        var car = state.car;
+        var camYaw = car.yaw + camOrbitOffset.yaw;
+        var dist = state.cameraDist;
+        camera.position.set(car.x - Math.sin(camYaw) * dist, car.y + dist * 0.44 + 1.2, car.z - Math.cos(camYaw) * dist);
+        camera.lookAt(car.x + Math.sin(car.yaw) * 7, car.y + 1.2, car.z + Math.cos(car.yaw) * 7);
+        renderer.render(scene, camera);
+      }
+
+      function updateHudLive() {
+        if (dom.hudSpeed) dom.hudSpeed.textContent = Math.round(Math.abs(state.car.speed) * SPEED_TO_KMH) + ' KM/S';
+        if (dom.hudScore) dom.hudScore.textContent = String(Math.round(state.score));
+        if (dom.hudCash) dom.hudCash.textContent = Math.round(state.cash) + '₺';
+        if (dom.hudFuelText) dom.hudFuelText.textContent = Math.round(state.fuel) + '%';
+        if (dom.hudFuelBar) dom.hudFuelBar.style.width = Math.round(state.fuel) + '%';
+        if (dom.hudClock) dom.hudClock.textContent = formatClock(state.timeHour);
+
+        if (dom.hudZoneLabel) {
+          var nearest = eskisehirCheckpoints[0];
+          var bestDist = Infinity;
+          eskisehirCheckpoints.forEach(function (pt) {
+            var d = Math.hypot(state.car.x - pt.x, state.car.z - pt.z);
+            if (d < bestDist) { bestDist = d; nearest = pt; }
+          });
+          dom.hudZoneLabel.textContent = nearest.name.toUpperCase();
+        }
+        updateOnlineCountUI();
+        syncHudStatic();
+      }
+
+      var lastFrameTime = 0;
+      function gameLoop(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        var dt = Math.max(0.001, Math.min(0.05, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+        updateWorldCycle(dt);
+        if (state.screen === 'play') { updateDriving(dt); updateHudLive(); }
+        updateRemotePlayers(dt);
+        updateCameraAndRender();
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.addEventListener('resize', handleResize);
+      function startGameBoot() {
+        initRenderer(); initSocket(); wireUIEvents(); setMode('free'); syncAllUI(); showScreen('menu'); handleResize();
+        requestAnimationFrame(gameLoop);
+      }
+      if (document.readyState === 'complete' || document.readyState === 'interactive') startGameBoot();
+      else window.addEventListener('load', startGameBoot);
+    })();
+  </script>
+</body>
+</html>
